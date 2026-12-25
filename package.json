@@ -1,18 +1,18 @@
 {
   "name": "@openpharma-org/medicare-mcp-server",
   "version": "0.3.0",
-  "description": "Medicare MCP server providing access to CMS Medicare Physician & Other Practitioners data (2013-2023).",
+  "description": "Medicare CMS provider, hospital, spending, formulary and payment data over MCP.",
   "license": "MIT",
   "type": "module",
   "author": "Joan Saez-Pons (https://github.com/openpharma-org)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/openpharma-org/medicare-mcp-server.git"
+    "url": "git+https://github.com/DanielTillett/medicare-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/openpharma-org/medicare-mcp-server/issues"
+    "url": "https://github.com/DanielTillett/medicare-mcp/issues"
   },
-  "homepage": "https://github.com/openpharma-org/medicare-mcp-server#readme",
+  "homepage": "https://github.com/DanielTillett/medicare-mcp#readme",
   "keywords": [
     "medicare",
     "cms",
@@ -33,26 +33,28 @@
   "files": [
     "build",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "data/asp/*_ASP_Pricing.csv.gz",
+    "data/formulary/*.txt.gz"
   ],
   "scripts": {
-    "build": "tsc && chmod +x build/index.js",
+    "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\"",
     "watch": "tsc --watch",
-    "start": "node -r dotenv/config build/index.js",
-    "clean": "rm -rf build coverage *.tgz"
+    "start": "node build/index.js",
+    "clean": "rm -rf build coverage *.tgz",
+    "test": "npm run build && node --test test/*.test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.11.4",
-    "dotenv": "^16.4.5",
-    "express": "^4.18.3",
-    "node-fetch": "^3.3.2"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "axios": "^1.23.0",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^18.0.10"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
-    "@types/node": "^20.19.0",
-    "typescript": "^5.5.0"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   },
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=26.0.0"
   }
 }

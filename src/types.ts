@@ -36,4 +36,4 @@ export interface Tool {
     input: Record<string, any>;
     output: Record<string, any>;
   }>;
-} 
+}

@@ -1,5 +1,12 @@
 # Unofficial Medicare MCP Server
 
+## BioClaw setup
+
+Use Node.js 26 or later. Run `npm ci` and `npm test` in this checkout to build and run the offline tests. Start the stdio server with `npm start`.
+
+The server reads CMS payment limits and formulary snapshots from the bundled data directory. Omit the quarter to use the latest bundled ASP file. Formulary trends count distinct formularies. Check missing months and quarters before comparing results.
+
+
 A Model Context Protocol (MCP) server providing comprehensive access to **CMS Medicare data** via the Socrata API, including physician/practitioner services, prescriber data, hospital utilization, and drug spending. This server enables AI assistants and applications to search and analyze Medicare payment, utilization, and coverage information.
 
 ## Features
@@ -1186,16 +1193,15 @@ Get Average Sales Price (ASP) pricing for Medicare Part B drugs.
 ### Parameters
 - **`method`** (required): Must be set to `"get_asp_pricing"`
 - **`hcpcs_code_asp`** (required): HCPCS code for Part B drug (e.g., "J9035" for Bevacizumab)
-- **`quarter`** (optional): Quarter for ASP data (e.g., "2026Q1", "2025Q4"). Defaults to current quarter.
+- **`quarter`** (optional): Quarter for ASP data (e.g., "2026Q1", "2025Q4"). Defaults to the latest bundled quarter.
 
 ### Response Fields
 - **`hcpcs_code`**: HCPCS billing code
 - **`short_descriptor`**: Drug name/description
 - **`dosage`**: Dosage unit (e.g., "10 MG")
-- **`payment_limit`**: Medicare payment limit (ASP × 1.06)
-- **`asp_calculated`**: Calculated Average Sales Price
-- **`medicare_reimbursement`**: Amount Medicare pays
-- **`patient_coinsurance`**: Patient 20% coinsurance amount
+- **`payment_limit`**: Medicare payment limit (as published by CMS)
+- **`medicare_reimbursement`**: Published payment limit before plan-specific adjustments
+- **`patient_coinsurance`**: Calculated using the published coinsurance percentage, when available
 - **`effective_period`**: Quarter and date range
 - **`quarter`**: Data quarter (YYYYQN format)
 - **`notes`**: Additional CMS notes
@@ -1203,7 +1209,7 @@ Get Average Sales Price (ASP) pricing for Medicare Part B drugs.
 
 ### Example Requests
 
-#### 1. Get current ASP for Bevacizumab
+#### 1. Get the latest bundled payment limit for Bevacizumab
 ```json
 {
   "method": "get_asp_pricing",
@@ -1248,7 +1254,6 @@ Track ASP pricing changes over multiple quarters for trend analysis.
 - **`trend_data`**: Array of quarterly data points with:
   - `quarter`: Quarter identifier
   - `payment_limit`: Medicare payment limit
-  - `asp_calculated`: Average Sales Price
   - `dosage`: Dosage unit
   - `dates`: Quarter date range
 - **`analysis`**: Statistical analysis:
@@ -1296,7 +1301,7 @@ Compare ASP pricing across multiple drugs for competitive analysis.
 ### Parameters
 - **`method`** (required): Must be set to `"compare_asp_pricing"`
 - **`hcpcs_codes`** (required): Array of HCPCS codes to compare (e.g., ["J9035", "J9299", "J0202"])
-- **`quarter`** (optional): Quarter for comparison (e.g., "2026Q1"). Defaults to current quarter.
+- **`quarter`** (optional): Quarter for comparison (e.g., "2026Q1"). Defaults to the latest bundled quarter.
 
 ### Response Fields
 - **`quarter`**: Data quarter
@@ -1308,7 +1313,6 @@ Compare ASP pricing across multiple drugs for competitive analysis.
   - `drug_name`: Drug description
   - `dosage`: Dosage unit
   - `payment_limit`: Medicare payment limit
-  - `asp_calculated`: Average Sales Price
   - `patient_coinsurance`: Patient cost
   - `notes`: CMS notes
   - `found`: false if drug not found
@@ -1366,93 +1370,30 @@ Track formulary policy changes over time to identify market access trends.
 - **`trend_data`**: Monthly statistics array:
   - `month`: Month identifier (YYYYMM)
   - `month_label`: Human-readable format (YYYY-MM)
-  - `total_plans`: Total number of plans evaluated
-  - `plans_with_coverage`: Plans covering this drug
-  - `coverage_rate`: Percentage of plans with coverage (0-1)
+  - `total_formularies`: Number of distinct formularies evaluated
+  - `formularies_with_coverage`: Distinct formularies covering this drug
+  - `coverage_rate`: Proportion of formularies with coverage (0-1)
   - `prior_auth_rate`: Percentage requiring prior authorization (0-1)
   - `quantity_limit_rate`: Percentage with quantity limits (0-1)
   - `avg_tier`: Average formulary tier placement
 - **`analysis`**: Trend analysis:
-  - `coverage_change`: Change in coverage rate (%)
-  - `prior_auth_change`: Change in prior auth requirements (%)
-  - `quantity_limit_change`: Change in quantity limits (%)
+  - `coverage_change_percentage_points`: Change in coverage rate (%)
+  - `prior_auth_change_percentage_points`: Change in prior auth requirements (%)
+  - `quantity_limit_change_percentage_points`: Change in quantity limits (%)
   - `avg_tier_change`: Change in average tier
-  - `overall_assessment`: AI assessment ("Access improving", "Access deteriorating", "Access stable")
 
 ### Example Requests
 
-#### 1. Track prior authorization trends over 12 months
 ```json
 {
   "method": "get_formulary_trend",
-  "start_month": "202401",
-  "end_month": "202512",
-  "drug_name": "Metformin"
+  "rxcui": "1551300",
+  "start_month": "202608",
+  "end_month": "202608"
 }
 ```
 
-#### 2. Monitor tier changes for specific drug
-```json
-{
-  "method": "get_formulary_trend",
-  "start_month": "202501",
-  "end_month": "202512",
-  "rxcui": "6809",
-  "trend_metric": "tier"
-}
-```
-
-#### 3. Track market access deterioration
-```json
-{
-  "method": "get_formulary_trend",
-  "start_month": "202401",
-  "end_month": "202512",
-  "drug_name": "Ozempic"
-}
-```
-
-### Example Response
-
-```json
-{
-  "drug_name": "Metformin",
-  "rxcui": "6809",
-  "start_month": "202401",
-  "end_month": "202512",
-  "data_points": 12,
-  "trend_data": [
-    {
-      "month": "202401",
-      "month_label": "2024-01",
-      "total_plans": 3245,
-      "plans_with_coverage": 3120,
-      "coverage_rate": 0.961,
-      "prior_auth_rate": 0.023,
-      "quantity_limit_rate": 0.185,
-      "avg_tier": 1.2
-    },
-    // ... 10 more months
-    {
-      "month": "202512",
-      "month_label": "2025-12",
-      "total_plans": 3289,
-      "plans_with_coverage": 3145,
-      "coverage_rate": 0.956,
-      "prior_auth_rate": 0.038,
-      "quantity_limit_rate": 0.221,
-      "avg_tier": 1.3
-    }
-  ],
-  "analysis": {
-    "coverage_change": "-0.50%",
-    "prior_auth_change": "+1.50%",
-    "quantity_limit_change": "+3.60%",
-    "avg_tier_change": "+0.10",
-    "overall_assessment": "Access deteriorating - increased restrictions"
-  }
-}
-```
+For the August 2026 snapshot this query finds 314 of 328 distinct formularies. Rates are fractions. Changes between months are expressed in percentage points. With one observation the change is unknown. Check `missing_months` before drawing conclusions.
 
 ### Use Cases
 
