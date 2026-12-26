@@ -404,9 +404,13 @@ export const MEDICARE_INFO_TOOL: Tool = {
   responseSchema: {
     type: 'object',
     properties: {
+      returned_count: {
+        type: 'integer',
+        description: 'Number of results in this page',
+      },
       total: {
-        type: 'number',
-        description: 'Total number of results found',
+        type: ['integer', 'null'],
+        description: 'Total matches when known',
       },
       providers: {
         type: 'array',
@@ -565,7 +569,7 @@ export const MEDICARE_INFO_TOOL: Tool = {
         sort_order: 'desc',
       },
       output: {
-        total: 5,
+        returned_count: 5,
         providers: [
           {
             npi: '1234567890',
@@ -618,7 +622,7 @@ export const MEDICARE_INFO_TOOL: Tool = {
         sort_order: 'desc',
       },
       output: {
-        total: 10,
+        returned_count: 10,
         providers: [
           {
             npi: '0987654321',
@@ -669,7 +673,7 @@ export const MEDICARE_INFO_TOOL: Tool = {
         sort_order: 'desc',
       },
       output: {
-        total: 5,
+        returned_count: 5,
         providers: [
           {
             npi: '1122334455',
@@ -723,7 +727,7 @@ export const MEDICARE_INFO_TOOL: Tool = {
         sort_order: 'desc',
       },
       output: {
-        total: 100,
+        returned_count: 100,
         providers: [
           {
             npi: '1234567890',
@@ -925,10 +929,14 @@ async function cmsRows(url: string) {
 }
 async function hospitalPage(url: string) {
   const { data } = await axios.get(url, { timeout: 30000 });
-  if (Array.isArray(data)) return { results: data, count: data.length };
+  if (Array.isArray(data)) return { results: data, count: null };
   if (!Array.isArray(data?.results))
     throw new Error('Invalid CMS hospital response');
-  return data;
+  const count = data.count == null ? null : Number(data.count);
+  if (count !== null && (!/^\d+$/.test(String(data.count)) ||
+      !Number.isSafeInteger(count) || count < data.results.length))
+    throw new Error('Invalid CMS hospital count');
+  return { results: data.results, count };
 }
 async function searchMedicare(
   dataset_type: string = 'geography_and_service',
@@ -1036,8 +1044,11 @@ async function searchMedicare(
     | MedicareProviderIndividualResponse[]
     | MedicareProviderResponse[];
 
+  const providerKey = dataset_type === 'geography_and_service' ? 'HCPCS_Cd' : 'Rndrng_NPI';
+  if (data.some(row => !String((row as any)[providerKey] ?? '').trim()))
+    throw new Error('Missing Medicare provider identifier');
   return {
-    total: data.length,
+    returned_count: data.length,
     providers: data.map((item) => {
       if (dataset_type === 'provider') {
         const providerItem = item as MedicareProviderResponse;
@@ -1178,11 +1189,13 @@ async function searchPrescribers(
 
   const url = `https://data.cms.gov/data-api/v1/dataset/${datasetId}/data?${query.toString()}`;
   const data = (await cmsRows(url)) as any[];
+  if (data.some(row => !row.Prscrbr_NPI && !row.PRSCRBR_NPI))
+    throw new Error('Missing Medicare prescriber identifier');
 
   if (useProviderDataset) {
     // Provider dataset with demographics
     return {
-      total: data.length,
+      returned_count: data.length,
       dataset_type: 'by_provider',
       includes_demographics: true,
       prescribers: data.map((item: any) => ({
@@ -1239,7 +1252,7 @@ async function searchPrescribers(
   } else {
     // Drug dataset without demographics
     return {
-      total: data.length,
+      returned_count: data.length,
       dataset_type: 'by_provider_and_drug',
       includes_demographics: false,
       prescribers: data.map((item: any) => ({
@@ -1305,8 +1318,10 @@ async function searchHospitals(
 
   const data = (await cmsRows(url)) as any[];
 
+  if (data.some(row => !row.Rndrng_Prvdr_CCN))
+    throw new Error('Missing Medicare hospital identifier');
   return {
-    total: data.length,
+    returned_count: data.length,
     hospitals: data.map((item: any) => ({
       ccn: item.Rndrng_Prvdr_CCN,
       hospital_name: item.Rndrng_Prvdr_Org_Name,
@@ -1363,6 +1378,8 @@ async function searchSpending(
 
   const data = (await cmsRows(url)) as any[];
 
+  if (data.some(row => !row.Brnd_Name && !row.Gnrc_Name))
+    throw new Error('Missing Medicare spending identifier');
   // Transform the wide-format data into long-format with year breakdowns
   const drugs = data.map((item: any) => {
     const drugInfo: any = {
@@ -1409,7 +1426,7 @@ async function searchSpending(
   });
 
   return {
-    total: data.length,
+    returned_count: data.length,
     spending_type: spending_type,
     year_filter: year || 'all',
     drugs: drugs,
@@ -1693,7 +1710,7 @@ async function getHospitalStarRating(
   const data = responseData.results;
 
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     hospitals: data.map((item: any) => ({
       facility_id: item.facility_id,
@@ -1767,7 +1784,7 @@ async function getReadmissionRates(
   const data = responseData.results;
 
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     readmissions: data.map((item: any) => ({
       facility_id: item.facility_id,
@@ -1840,7 +1857,7 @@ async function getHospitalInfections(
   const data = responseData.results;
 
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     infections: data.map((item: any) => ({
       facility_id: item.facility_id,
@@ -1909,7 +1926,7 @@ async function getMortalityRates(
   const data = responseData.results;
 
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     mortality: data.map((item: any) => ({
       facility_id: item.facility_id,
@@ -1969,7 +1986,7 @@ async function searchHospitalsByQuality(
   const responseData = await hospitalPage(url);
   const data = responseData.results;
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     hospitals: data.map((item: any) => ({
       facility_id: item.facility_id,
@@ -2106,7 +2123,7 @@ async function getVbpScores(
   const data = responseData.results;
 
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     vbp_scores: data.map((item: any) => {
       const result: any = {
@@ -2189,7 +2206,7 @@ async function getHcahpsScores(
   const data = responseData.results;
 
   return {
-    total: Number(responseData.count ?? data.length),
+    total: responseData.count,
     returned_count: data.length,
     hcahps_scores: data.map((item: any) => ({
       facility_id: item.facility_id,

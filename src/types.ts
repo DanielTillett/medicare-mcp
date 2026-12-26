@@ -16,7 +16,7 @@ export interface Tool {
     type: string;
     properties: {
       [key: string]: {
-        type: string;
+        type: string | string[];
         description: string;
         items?: {
           type: string;

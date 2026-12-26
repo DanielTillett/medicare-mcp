@@ -17,6 +17,8 @@ function fixture(url) {
       { Brnd_Name: 'Example', Tot_Spndng_2024: '0' },
       { Brnd_Name: 'Example', Tot_Spndng_2023: '10' },
     ];
+  if (query.get('conditions[0][value][0]') === '4')
+    return [{ hospital_overall_rating: '4' }];
   if (
     query.get('conditions[0][operator]') === '=' &&
     query.get('conditions[0][value]') === '5'

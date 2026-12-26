@@ -136,3 +136,12 @@ test('geography data uses state FIPS instead of provider abbreviations', async (
   });
   assert.deepEqual(result.providers, []);
 });
+
+test('a hospital page without a total does not imply a population size', async () => {
+  const page = await call('search_hospitals_by_quality', {
+    size: 1,
+    min_star_rating: 4,
+  });
+  assert.equal(page.total, null);
+  assert.equal(page.returned_count, 1);
+});
