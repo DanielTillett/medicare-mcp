@@ -1,45 +1,79 @@
-# Unofficial Medicare MCP Server
+# Unofficial Medicare MCP server
 
-## BioClaw setup
+Compare Medicare provider, hospital, payment and formulary records.
 
-Use Node.js 26 or later. Run `npm ci` and `npm test` in this checkout to build and run the offline tests. Start the stdio server with `npm start`.
+Keep `data/asp` and `data/formulary` beside `build`. Check `missing_quarters` and `missing_months` before comparing periods.
 
-The server reads CMS payment limits and formulary snapshots from the bundled data directory. Omit the quarter to use the latest bundled ASP file. Formulary trends count distinct formularies. Check missing months and quarters before comparing results.
+## Connect a client
 
+Use Node.js 26 or later. Run these commands in the repository directory.
 
-A Model Context Protocol (MCP) server providing comprehensive access to **CMS Medicare data** via the Socrata API, including physician/practitioner services, prescriber data, hospital utilization, and drug spending. This server enables AI assistants and applications to search and analyze Medicare payment, utilization, and coverage information.
+```sh
+npm ci
+npm test
+```
 
-## Features
-
-- **Provider Data**: CMS Medicare Physician & Other Practitioners data from 2013-2023 with automatic latest-year selection
-- **Prescriber Data**: Medicare Part D prescriber information by drug, provider, and geography
-- **Hospital Data**: Medicare inpatient hospital utilization and payment data
-- **Hospital Quality Metrics**: Star ratings, readmission rates, mortality rates, and hospital-acquired infections (HAI)
-- **Drug Spending**: Medicare Part D and Part B drug spending trends
-- **Formulary Data**: Medicare Part D plan formulary coverage with automated monthly updates
-- **ASP Pricing**: Medicare Part B Average Sales Price data for physician-administered drugs
-- **Flexible Querying**: Advanced filtering, pagination, and field selection
-- **TypeScript**: Fully typed codebase with strict mode enabled
-- **Production Ready**: Health checks and comprehensive logging
-- **Unified Tool Interface**: Single `medicare_info` tool with method-based routing for different data types
-- **Automated Updates**: GitHub Actions workflows for data freshness
-  - Formulary: Monthly checks on the 15th (after CMS releases)
-  - ASP Pricing: Quarterly checks on 15th of Jan/Apr/Jul/Oct
-
-## Usage
+Replace `/absolute/path/to` with the directory that contains your checkout. Add this entry to your client’s Model Context Protocol (MCP) configuration. The client starts the server over standard input and output.
 
 ```json
 {
   "mcpServers": {
-    "medicare-mcp-server": {
+    "medicare": {
       "command": "node",
-      "args": ["/path/to/medicare-mcp-server/build/index.js"]
+      "args": [
+        "/absolute/path/to/medicare-mcp/build/index.js"
+      ]
     }
   }
 }
 ```
 
-## Tool Description
+## Try a request
+
+Select `medicare_info` in your MCP client. Pass this JSON as the tool arguments.
+
+```json
+{
+  "method": "search_providers",
+  "geo_level": "State",
+  "geo_code": "CA",
+  "size": 1
+}
+```
+
+## Use with BioClaw
+
+Set `MEDICARE_MCP_SERVER_PATH` in BioClaw’s `.env` to the absolute path of this checkout. Run `npm run test:healthcare` from BioClaw to check the [whole suite](https://github.com/DanielTillett/bioclaw/blob/main/docs/servers.md). Prepare the other servers in the suite first.
+
+## Operation reference
+
+The server exposes 1 tool and 17 operations.
+
+### `medicare_info`
+
+Pass one of these values in `method`. Use `tools/list` to check the input schema. Each row shows the other fields in one example request. A dash means the example used only `method`.
+
+| Method | Example fields |
+| --- | --- |
+| `search_providers` | `geo_level`, `geo_code`, `size` |
+| `search_prescribers` | `size` |
+| `search_hospitals` | `size` |
+| `search_spending` | `spending_type`, `spending_drug_name`, `size` |
+| `search_formulary` | `ndc_code`, `size` |
+| `get_hospital_star_rating` | `size` |
+| `get_readmission_rates` | `size` |
+| `get_hospital_infections` | `size` |
+| `get_mortality_rates` | `size` |
+| `search_hospitals_by_quality` | `quality_state`, `min_star_rating`, `size` |
+| `compare_hospitals` | `hospital_ids` |
+| `get_vbp_scores` | `size` |
+| `get_hcahps_scores` | `size` |
+| `get_asp_pricing` | `hcpcs_code_asp` |
+| `get_asp_trend` | `hcpcs_code_asp`, `start_quarter`, `end_quarter` |
+| `compare_asp_pricing` | `hcpcs_codes` |
+| `get_formulary_trend` | `start_month`, `end_month`, `rxcui` |
+
+## Tool description
 
 ### Medicare Info Tool
 
@@ -322,7 +356,7 @@ Search Medicare Part D prescriber data to analyze drug prescribing patterns by p
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -392,7 +426,7 @@ Search Medicare inpatient hospital utilization and payment data. This method pro
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -456,7 +490,7 @@ Search Medicare Part D and Part B drug spending trends. This method provides acc
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -606,7 +640,7 @@ Get hospital overall quality star ratings (1-5 stars) from CMS Hospital Care Com
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -651,7 +685,7 @@ Get hospital overall quality star ratings (1-5 stars) from CMS Hospital Care Com
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Provider Network Selection**: Identify high-quality hospitals (4-5 stars) for preferred networks
 - **Quality Benchmarking**: Compare hospital performance against competitors
@@ -679,7 +713,7 @@ Get hospital 30-day readmission rates by medical condition from CMS Unplanned Ho
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -726,7 +760,7 @@ Get hospital 30-day readmission rates by medical condition from CMS Unplanned Ho
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Drug Market Sizing**: Identify hospitals with high HF readmissions for heart failure drug targeting
 - **Value-Based Contracting**: Partner with hospitals to reduce readmissions through better medication management
@@ -753,7 +787,7 @@ Get hospital-acquired infection (HAI) data including CLABSI, CAUTI, SSI, C.diff,
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -794,7 +828,7 @@ Get hospital-acquired infection (HAI) data including CLABSI, CAUTI, SSI, C.diff,
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Antibiotic Market Targeting**: Identify hospitals with high infection rates for antimicrobial stewardship programs
 - **Infection Control Budget Analysis**: Estimate hospital spending on infection prevention
@@ -822,7 +856,7 @@ Get hospital 30-day mortality rates by medical condition from CMS Complications 
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -866,7 +900,7 @@ Get hospital 30-day mortality rates by medical condition from CMS Complications 
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Outcomes-Based Contracting**: Identify hospitals with better mortality outcomes for partnerships
 - **Clinical Trial Site Selection**: Select high-quality hospitals for better patient outcomes
@@ -887,7 +921,7 @@ Search and filter hospitals by quality metrics including minimum star ratings an
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -930,7 +964,7 @@ Search and filter hospitals by quality metrics including minimum star ratings an
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Network Development**: Build preferred provider networks with high-quality hospitals
 - **Market Entry Strategy**: Identify top-performing hospitals for initial launch partnerships
@@ -955,7 +989,7 @@ Compare multiple hospitals across quality metrics including star ratings, readmi
   - If not specified, returns all metrics
 - **`size`** (optional): Number of results per metric (default: 100)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -1012,7 +1046,7 @@ Compare multiple hospitals across quality metrics including star ratings, readmi
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Contracting Decisions**: Compare quality metrics before finalizing hospital contracts
 - **Competitive Benchmarking**: Analyze how target hospitals compare to competitors
@@ -1039,7 +1073,7 @@ Get Hospital Value-Based Purchasing (VBP) performance scores from CMS. VBP score
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -1089,7 +1123,7 @@ Get Hospital Value-Based Purchasing (VBP) performance scores from CMS. VBP score
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Payment Adjustment Analysis**: VBP scores directly affect Medicare payments (+/- 2%)
 - **Quality Performance Benchmarking**: Compare hospital performance across quality domains
@@ -1111,7 +1145,7 @@ Get Hospital Consumer Assessment of Healthcare Providers and Systems (HCAHPS) pa
 - **`size`** (optional): Number of results to return (default: 10)
 - **`offset`** (optional): Starting result number for pagination (default: 0)
 
-### Response Format
+### Response format
 
 ```json
 {
@@ -1177,7 +1211,7 @@ Get Hospital Consumer Assessment of Healthcare Providers and Systems (HCAHPS) pa
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Patient Experience Programs**: Identify hospitals with low patient satisfaction for improvement programs
 - **Competitive Analysis**: Compare patient experience scores across competing hospitals
@@ -1226,7 +1260,7 @@ Get Average Sales Price (ASP) pricing for Medicare Part B drugs.
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Reimbursement Analysis**: Determine Medicare payment rates for Part B drugs
 - **Patient Cost Estimation**: Calculate patient out-of-pocket costs (20% coinsurance)
@@ -1285,7 +1319,7 @@ Track ASP pricing changes over multiple quarters for trend analysis.
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Price Trend Analysis**: Identify drugs with increasing/decreasing prices
 - **Gross-to-Net Modeling**: Track pricing trends for rebate strategy planning
@@ -1341,7 +1375,7 @@ Compare ASP pricing across multiple drugs for competitive analysis.
 }
 ```
 
-### Use Cases
+### Use cases
 
 - **Competitive Pricing**: Compare reimbursement rates across competing therapies
 - **Formulary Decisions**: Evaluate cost differences for P&T committee decisions
@@ -1395,7 +1429,7 @@ Track formulary policy changes over time to identify market access trends.
 
 For the August 2026 snapshot this query finds 314 of 328 distinct formularies. Rates are fractions. Changes between months are expressed in percentage points. With one observation the change is unknown. Check `missing_months` before drawing conclusions.
 
-### Use Cases
+### Use cases
 
 - **Market Access Monitoring**: Track if your drug is getting harder to access over time
 - **Competitive Intelligence**: Compare access trends across competing drugs
@@ -1407,7 +1441,7 @@ For the August 2026 snapshot this query finds 314 of 328 distinct formularies. R
 
 ---
 
-## Data Sources
+## Data sources
 
 ### Hospital Quality Data
 All hospital quality data comes from CMS Provider Data Catalog (data.cms.gov):
